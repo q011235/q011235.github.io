@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Write to Your MN Representatives</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Source+Sans+3:wght@400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --gov-bg: #E6F1FB; --gov-text: #0C447C; --gov-rule: #378ADD;
+    --sen-bg: #EAF3DE; --sen-text: #3B6D11; --sen-rule: #639922;
+    --hse-bg: #EEEDFE; --hse-text: #3C3489; --hse-rule: #7F77DD;
+    --dark: #1a1a1a; --mid: #555; --light: #888; --rule: #ddd;
+    --page-bg: #f7f6f2; --card-bg: #ffffff;
+    --accent: #2c2c2a;
+    --radius: 10px;
+  }
+
+  body {
+    font-family: 'Source Sans 3', sans-serif;
+    background: var(--page-bg);
+    color: var(--dark);
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  .page {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 3rem;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 2rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 2px solid var(--dark);
+  }
+
+  header h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 700;
+    color: var(--dark);
+    line-height: 1.2;
+    margin-bottom: 0.4rem;
+  }
+
+  header p {
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--light);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+  }
+
+  .card {
+    background: var(--card-bg);
+    border: 0.5px solid var(--rule);
+    border-radius: var(--radius);
+    padding: 1rem 1rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    transition: box-shadow 0.15s ease, transform 0.15s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card:hover {
+    box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+    transform: translateY(-2px);
+  }
+
+  .card.featured::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    border-radius: var(--radius) 0 0 var(--radius);
+  }
+
+  .tag {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 0.45rem;
+    width: fit-content;
+  }
+
+  .tag.gov { background: var(--gov-bg); color: var(--gov-text); }
+  .tag.senate { background: var(--sen-bg); color: var(--sen-text); }
+  .tag.house { background: var(--hse-bg); color: var(--hse-text); }
+
+  .card h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--dark);
+    line-height: 1.25;
+    margin-bottom: 0.2rem;
+  }
+
+  .role {
+    font-size: 0.75rem;
+    color: var(--mid);
+    margin-bottom: 0.65rem;
+    line-height: 1.4;
+  }
+
+  .divider {
+    border: none;
+    border-top: 0.5px solid var(--rule);
+    margin-bottom: 0.65rem;
+  }
+
+  .address {
+    font-size: 0.8rem;
+    line-height: 1.75;
+    color: var(--dark);
+    margin-bottom: 0.65rem;
+  }
+
+  .contacts {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: auto;
+    padding-top: 0.5rem;
+    border-top: 0.5px solid var(--rule);
+  }
+
+  .contact-link {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 0.73rem;
+    line-height: 1.35;
+    text-decoration: none;
+    color: var(--mid);
+    word-break: break-all;
+    transition: color 0.12s;
+  }
+
+  .contact-link:hover { color: var(--dark); }
+
+  .contact-link .icon {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    margin-top: 1px;
+    opacity: 0.5;
+  }
+
+  .contact-link.email { color: var(--gov-text); }
+  .contact-link.email .icon { opacity: 0.7; }
+  .card.senate-card .contact-link.email { color: var(--sen-text); }
+  .card.house-card .contact-link.email { color: var(--hse-text); }
+
+  .contact-link.web { color: var(--mid); }
+  .contact-link.web:hover { color: var(--dark); }
+
+  .note {
+    font-size: 0.67rem;
+    color: #aaa;
+    font-style: italic;
+    margin-top: 2px;
+    padding-left: 20px;
+  }
+
+  footer {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 0.5px solid var(--rule);
+    text-align: center;
+    font-size: 0.72rem;
+    color: #aaa;
+    line-height: 1.7;
+  }
+
+  @media (max-width: 500px) {
+    .grid { grid-template-columns: 1fr; }
+    header h1 { font-size: 1.35rem; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <h1>Write to Your Minnesota Representatives</h1>
+    <p>Mailing addresses &amp; contact info &mdash; Postcard Writing Reference &mdash; May 2026</p>
+  </header>
+
+  <div class="grid">
+
+    <!-- Governor Walz -->
+    <div class="card featured gov-card">
+      <span class="tag gov">Governor</span>
+      <h2>Gov. Tim Walz</h2>
+      <p class="role">Office of the Governor</p>
+      <hr class="divider">
+      <div class="address">
+        130 State Capitol<br>
+        75 Rev. Dr. Martin Luther King Jr. Blvd.<br>
+        St. Paul, MN 55155
+      </div>
+      <div class="contacts">
+        <a class="contact-link web" href="https://mn.gov/governor/connect/contact-us/contact-form.jsp" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 010 20M12 2a15.3 15.3 0 000 20"/></svg>
+          Online contact form
+        </a>
+        <a class="contact-link web" href="https://mn.gov/governor/" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          mn.gov/governor
+        </a>
+      </div>
+    </div>
+
+    <!-- Sen. Murphy -->
+    <div class="card featured senate-card">
+      <span class="tag senate">Senate</span>
+      <h2>Sen. Erin Murphy</h2>
+      <p class="role">Senate Majority Leader</p>
+      <hr class="divider">
+      <div class="address">
+        Minnesota Senate Building<br>
+        95 University Avenue W.<br>
+        St. Paul, MN 55155
+      </div>
+      <div class="contacts">
+        <a class="contact-link email" href="mailto:parisa.rouzegar@mnsenate.gov">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          parisa.rouzegar@mnsenate.gov
+        </a>
+        <p class="note">via legislative assistant</p>
+        <a class="contact-link web" href="https://www.senate.mn/members/member_bio.html?mem_id=1248" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          senate.mn profile
+        </a>
+      </div>
+    </div>
+
+    <!-- Sen. Marty -->
+    <div class="card featured senate-card">
+      <span class="tag senate">Senate</span>
+      <h2>Sen. John Marty</h2>
+      <p class="role">District 40</p>
+      <hr class="divider">
+      <div class="address">
+        MN Senate Building, Room 3235<br>
+        95 University Avenue W.<br>
+        St. Paul, MN 55155
+      </div>
+      <div class="contacts">
+        <a class="contact-link email" href="mailto:killian.becker@mnsenate.gov">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          killian.becker@mnsenate.gov
+        </a>
+        <p class="note">via legislative assistant</p>
+        <a class="contact-link web" href="https://www.senate.mn/members/member_bio.html?mem_id=1035" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          senate.mn profile
+        </a>
+      </div>
+    </div>
+
+    <!-- Speaker Demuth -->
+    <div class="card featured house-card">
+      <span class="tag house">House</span>
+      <h2>Speaker Lisa Demuth</h2>
+      <p class="role">Speaker of the House &middot; District 13A</p>
+      <hr class="divider">
+      <div class="address">
+        2nd Floor, Centennial Office Bldg.<br>
+        658 Cedar St.<br>
+        St. Paul, MN 55155
+      </div>
+      <div class="contacts">
+        <a class="contact-link email" href="mailto:rep.lisa.demuth@house.mn.gov">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          rep.lisa.demuth@house.mn.gov
+        </a>
+        <a class="contact-link web" href="https://www.house.mn.gov/members/profile/15498" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          house.mn.gov profile
+        </a>
+      </div>
+    </div>
+
+    <!-- Rep. Youakim -->
+    <div class="card house-card">
+      <span class="tag house">House</span>
+      <h2>Rep. Cheryl Youakim</h2>
+      <p class="role">Education Finance Co-Chair &middot; District 46B</p>
+      <hr class="divider">
+      <div class="address">
+        5th Floor, Centennial Office Bldg.<br>
+        658 Cedar St.<br>
+        St. Paul, MN 55155
+      </div>
+      <div class="contacts">
+        <a class="contact-link email" href="mailto:rep.cheryl.youakim@house.mn.gov">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          rep.cheryl.youakim@house.mn.gov
+        </a>
+        <a class="contact-link web" href="https://www.house.mn.gov/members/profile/15450" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          house.mn.gov profile
+        </a>
+      </div>
+    </div>
+
+    <!-- Rep. Kresha -->
+    <div class="card house-card">
+      <span class="tag house">House</span>
+      <h2>Rep. Ron Kresha</h2>
+      <p class="role">Education Finance Co-Chair &middot; District 10A</p>
+      <hr class="divider">
+      <div class="address">
+        2nd Floor, Centennial Office Bldg.<br>
+        658 Cedar St.<br>
+        St. Paul, MN 55155
+      </div>
+      <div class="contacts">
+        <a class="contact-link email" href="mailto:rep.ron.kresha@house.mn.gov">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          rep.ron.kresha@house.mn.gov
+        </a>
+        <a class="contact-link web" href="https://www.house.mn.gov/members/profile/15404" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          house.mn.gov profile
+        </a>
+      </div>
+    </div>
+
+    <!-- Rep. Torkelson -->
+    <div class="card house-card">
+      <span class="tag house">House</span>
+      <h2>Rep. Paul Torkelson</h2>
+      <p class="role">Committee Co-Chair &middot; District 15B</p>
+      <hr class="divider">
+      <div class="address">
+        2nd Floor, Centennial Office Bldg.<br>
+        658 Cedar St.<br>
+        St. Paul, MN 55155
+      </div>
+      <div class="contacts">
+        <a class="contact-link email" href="mailto:rep.paul.torkelson@house.mn.gov">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          rep.paul.torkelson@house.mn.gov
+        </a>
+        <a class="contact-link web" href="https://www.house.mn.gov/members/profile/15231" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          house.mn.gov profile
+        </a>
+      </div>
+    </div>
+
+    <!-- Rep. Frazier -->
+    <div class="card house-card">
+      <span class="tag house">House</span>
+      <h2>Rep. Cedrick Frazier</h2>
+      <p class="role">Committee Co-Chair &middot; District 43A</p>
+      <hr class="divider">
+      <div class="address">
+        5th Floor, Centennial Office Bldg.<br>
+        658 Cedar St.<br>
+        St. Paul, MN 55155
+      </div>
+      <div class="contacts">
+        <a class="contact-link email" href="mailto:rep.cedrick.frazier@house.mn.gov">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+          rep.cedrick.frazier@house.mn.gov
+        </a>
+        <a class="contact-link web" href="https://www.house.mn.gov/members/profile/15548" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          house.mn.gov profile
+        </a>
+      </div>
+    </div>
+
+  </div><!-- .grid -->
+
+  <footer>
+    Senate contacts listed via legislative assistant &bull; Governor contact via online form at mn.gov/governor<br>
+    All addresses current as of May 2026 &bull; Minnesota State Capitol Area, St. Paul, MN
+  </footer>
+
+</div><!-- .page -->
+</body>
+</html>
