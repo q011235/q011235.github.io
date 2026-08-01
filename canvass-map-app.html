@@ -83,6 +83,7 @@
   <button onclick="loadCountyAddresses(true)">↻ Refresh county data</button>
   <button onclick="toggleAddMode()" id="addModeBtn">+ Add house pin</button>
   <button onclick="toggleBasemap()">🛰 Satellite/streets</button>
+  <button onclick="snapToMe()">📍 Snap to me</button>
   <button onclick="toggleApartments()" id="aptToggleBtn">Show apartments</button>
   <button onclick="exportData()">Export</button>
   <button onclick="document.getElementById('importFile').click()">Import</button>
@@ -251,6 +252,41 @@ function toggleBasemap() {
 }
 
 map.fitBounds(BOUNDS, { padding: [30, 30] });
+
+// ---------- Live location ----------
+var userMarker = null;
+var lastUserLatLng = null;
+var locationWatchId = null;
+
+function ensureLocationWatch() {
+  if (locationWatchId !== null) return;
+  if (!navigator.geolocation) {
+    showStatus('Location isn\u2019t available in this browser.');
+    return;
+  }
+  locationWatchId = navigator.geolocation.watchPosition(function(pos) {
+    lastUserLatLng = [pos.coords.latitude, pos.coords.longitude];
+    if (!userMarker) {
+      userMarker = L.circleMarker(lastUserLatLng, {
+        radius: 8, color: '#ffffff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1
+      }).addTo(map);
+      userMarker.bindTooltip('You are here');
+    } else {
+      userMarker.setLatLng(lastUserLatLng);
+    }
+  }, function(err) {
+    showStatus('Could not get your location (' + err.message + '). Make sure location access is allowed for this page.');
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+}
+
+function snapToMe() {
+  ensureLocationWatch();
+  if (lastUserLatLng) {
+    map.setView(lastUserLatLng, 18);
+  } else {
+    showStatus('Finding your location\u2026');
+  }
+}
 
 var addModeOn = false;
 function toggleAddMode() {
