@@ -167,8 +167,10 @@ var STREETS = [
   {id:'40th-arthur-cleveland', label:'40th Ave NE (Arthur\u2013Cleveland) \u2014 north side only', inside:'n',
     points:[[45.0410421,-93.2320742],[45.0410491,-93.2309912]]},
 
-  {id:'41st-central-reservoir', label:'41st Ave NE (Central\u2013Reservoir)',
-    points:[[45.042892,-93.247478],[45.0428037,-93.2386356]]},
+  // Note: 41st Ave NE does NOT run through from Central to Reservoir -- there's a real
+  // gap here (the street only goes about a block in from each side, with a pond between).
+  // Removed rather than approximated since we don't have accurate endpoint data for the
+  // two stub segments yet.
   {id:'41st-reservoir-tyler', label:'41st Ave NE (Reservoir\u2013Tyler)',
     points:[[45.0428037,-93.2386356],[45.0428033,-93.2367594]]},
   {id:'41st-tyler-polk', label:'41st Ave NE (Tyler\u2013Polk)',
@@ -209,7 +211,7 @@ STREETS.forEach(function(s) {
 
 var STREET_COLORS = {0:'#2e7d32', 1:'#dc2626', 2:'#111827'};
 var STREET_LABELS = {0:'Not visited', 1:'Visited', 2:'Skipped'};
-var VISIT_COLORS = {0:'#6b7280', 1:'#2e7d32', 2:'#e07b1f'};
+var VISIT_COLORS = {0:'#2e7d32', 1:'#dc2626', 2:'#111827'};
 var VISIT_LABELS = {0:'Not yet visited', 1:'Visited', 2:'Skipped'};
 var SIGN_LABELS = ['No info', 'Has sign', 'Needs one', 'Needs more'];
 
@@ -345,14 +347,20 @@ function markerColorFor(house) { return VISIT_COLORS[house.visited]; }
 
 function markerOpacityFor(house) { return house.manualVisited ? 0.6 : 0.2; }
 
+function isInBounds(h) {
+  return h.lat >= BOUNDS[0][0] && h.lat <= BOUNDS[1][0] &&
+         h.lng >= BOUNDS[0][1] && h.lng <= BOUNDS[1][1];
+}
+
 function renderHouses() {
   Object.keys(houseMarkers).forEach(function(k) { map.removeLayer(houseMarkers[k]); });
   houseMarkers = {};
   Object.keys(appState.houses).forEach(function(key) {
     var h = appState.houses[key];
     if (h.apt && hideApartments) return;
-    var m = L.circleMarker([h.lat, h.lng], {
-      radius: 7, stroke: false,
+    if (h.source !== 'manual' && !isInBounds(h)) return;
+    var m = L.circle([h.lat, h.lng], {
+      radius: 4, stroke: false,
       fillColor: markerColorFor(h), fillOpacity: markerOpacityFor(h)
     }).addTo(map);
     m.on('click', function() { openPanel(key); });
@@ -647,7 +655,11 @@ function loadCountyAddresses(force) {
 
 // ---------- Stats ----------
 function updateStats() {
-  var houseVals = Object.values(appState.houses).filter(function(h) { return !(h.apt && hideApartments); });
+  var houseVals = Object.values(appState.houses).filter(function(h) {
+    if (h.apt && hideApartments) return false;
+    if (h.source !== 'manual' && !isInBounds(h)) return false;
+    return true;
+  });
   var visited = houseVals.filter(function(h) { return h.visited === 1; }).length;
   var skipped = houseVals.filter(function(h) { return h.visited === 2; }).length;
   var total = houseVals.length;
