@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Canvassing Map — 40th to 42nd Ave NE</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, Helvetica, Arial, sans-serif; overflow: hidden; }
+  #map { position: absolute; top: 44px; bottom: 0; left: 0; right: 0; }
+
+  #topbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 44px; z-index: 1200;
+    background: #1f2937; color: white; display: flex; align-items: center;
+    padding: 0 8px; gap: 6px; font-size: 12px; overflow-x: auto; white-space: nowrap;
+  }
+  #topbar button {
+    background: #374151; color: white; border: none; border-radius: 6px;
+    padding: 6px 8px; font-size: 11px; flex-shrink: 0;
+  }
+  #topbar button:active { background: #4b5563; }
+  #stats { flex-shrink: 0; font-size: 11px; color: #d1d5db; padding-right: 6px; }
+
+  #statusbar {
+    position: absolute; top: 44px; left: 0; right: 0; z-index: 1100;
+    background: #fef3c7; color: #78350f; font-size: 12px; padding: 6px 10px;
+    display: none;
+  }
+
+  .street-label-tag {
+    background: white; padding: 1px 5px; border-radius: 4px; border: 1px solid #999;
+    font-size: 10px; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+
+  #panel {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 1300;
+    background: white; border-top-left-radius: 14px; border-top-right-radius: 14px;
+    box-shadow: 0 -2px 16px rgba(0,0,0,0.3);
+    max-height: 62vh; overflow-y: auto; padding: 14px 16px 20px;
+    transform: translateY(110%); transition: transform 0.2s ease-out;
+  }
+  #panel.open { transform: translateY(0); }
+  #panel h3 { margin: 0 0 2px; font-size: 15px; }
+  #panel .sub { color: #6b7280; font-size: 12px; margin-bottom: 12px; }
+  #panel .row { margin-bottom: 14px; }
+  #panel .row-label { font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 6px; }
+  #panel .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  #panel .opt {
+    border: 1.5px solid #d1d5db; background: #f9fafb; border-radius: 8px;
+    padding: 8px 10px; font-size: 12.5px; color: #374151;
+  }
+  #panel .opt.active { border-color: #111827; background: #111827; color: white; }
+  #panel textarea {
+    width: 100%; min-height: 60px; border: 1.5px solid #d1d5db; border-radius: 8px;
+    padding: 8px; font-size: 13px; font-family: inherit; resize: vertical;
+  }
+  #panel .closebtn {
+    width: 100%; background: #111827; color: white; border: none; border-radius: 8px;
+    padding: 10px; font-size: 14px; margin-top: 4px;
+  }
+  #panel .aptbox {
+    background: #fdf2f8; border: 1px solid #f0abd8; border-radius: 8px; padding: 8px 10px;
+    font-size: 12px; color: #831843; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+  }
+  #overlay {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.25); z-index: 1250; display: none;
+  }
+  #overlay.open { display: block; }
+
+  .support-chip {
+    width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid #d1d5db;
+    background: #f9fafb; font-size: 13px; color: #374151; display: flex; align-items: center; justify-content: center;
+  }
+  .support-chip.active { background: #111827; border-color: #111827; color: white; }
+
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <button onclick="loadCountyAddresses(true)">↻ Refresh county data</button>
+  <button onclick="toggleAddMode()" id="addModeBtn">+ Add house pin</button>
+  <button onclick="toggleBasemap()">🛰 Satellite/streets</button>
+  <button onclick="toggleApartments()" id="aptToggleBtn">Show apartments</button>
+  <button onclick="exportData()">Export</button>
+  <button onclick="document.getElementById('importFile').click()">Import</button>
+  <input type="file" id="importFile" accept="application/json" onchange="importData(event)">
+  <span id="stats">loading…</span>
+</div>
+
+<div id="statusbar"></div>
+<div id="map"></div>
+<div id="overlay" onclick="closePanel()"></div>
+<div id="panel"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// ---------- Config ----------
+var BOUNDS = [[45.0409, -93.2475], [45.0446, -93.2309]];
+var FETCH_ENVELOPE = '-93.2482,45.0403,-93.2303,45.0452';
+var STATE_ADDR_BASE = 'https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/loc_addresses_open/FeatureServer/0/query';
+var COUNTY_ADDR_BASE = 'https://gis.anokacountymn.gov/anoka_gis/rest/services/OpenData_Property/MapServer/0/query';
+var QS = 'where=1%3D1&geometry=' + encodeURIComponent(FETCH_ENVELOPE) +
+  '&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects' +
+  '&outFields=*&outSR=4326';
+
+// Every segment has a "points" path (2+ points; curved streets use more for a truer shape).
+// Segments that sit on the outer boundary of the canvassing area carry an "inside" direction
+// (n/s/e/w) marking which side of the street belongs to this territory -- the far side is
+// someone else's turf. Their line is nudged slightly to that side and their label says so.
+var STREETS = [
+  {id:'central-40-41', label:'Central Ave NE (40th\u201341st) \u2014 east side only', inside:'e',
+    points:[[45.0409619,-93.2474012],[45.042892,-93.247478]]},
+  {id:'central-41-42', label:'Central Ave NE (41st\u201342nd) \u2014 east side only', inside:'e',
+    points:[[45.042892,-93.247478],[45.0445865,-93.2474436]]},
+
+  {id:'reservoir-40-41', label:'Reservoir Blvd (40th\u201341st)',
+    points:[[45.0409978,-93.2404281],[45.0428037,-93.2386356]]},
+  {id:'reservoir-41-42', label:'Reservoir Blvd (41st\u201342nd)',
+    points:[[45.0428037,-93.2386356],[45.0446272,-93.2370386]]},
+
+  {id:'polk-40-41', label:'Polk St NE (40th\u201341st)',
+    points:[[45.0410231,-93.2365512],[45.042802,-93.234955]]},
+  {id:'polk-41-42', label:'Polk St NE (41st\u201342nd)',
+    points:[[45.042802,-93.234955],[45.0445946,-93.2333748]]},
+
+  {id:'arthur-40-41', label:'Arthur St NE (40th\u201341st)',
+    points:[[45.0410421,-93.2320742],[45.0428081,-93.2320883]]},
+  {id:'arthur-41-42', label:'Arthur St NE (41st\u201342nd)',
+    points:[[45.0428081,-93.2320883],[45.044587,-93.2320982]]},
+
+  {id:'cleveland-40-41', label:'Cleveland St NE (40th\u201341st) \u2014 west side only', inside:'w',
+    points:[[45.0410491,-93.2309912],[45.0428113,-93.2310144]]},
+  {id:'cleveland-41-42', label:'Cleveland St NE (41st\u201342nd) \u2014 west side only', inside:'w',
+    points:[[45.0428113,-93.2310144],[45.044576,-93.2311073]]},
+
+  {id:'tyler-40-41', label:'Tyler St NE (40th\u201341st)',
+    points:[[45.0410091,-93.2383537],[45.0428033,-93.2367594]]},
+  {id:'tyler-41-42', label:'Tyler St NE (41st\u201342nd)',
+    points:[[45.0428033,-93.2367594],[45.0445939,-93.2351682]]},
+
+  {id:'hayes-40-41', label:'Hayes St NE (40th\u201341st)',
+    points:[[45.0410286,-93.234622],[45.0428051,-93.2346333]]},
+
+  {id:'circleterrace-40-reservoir', label:'Circle Terrace Blvd NE (40th\u2013Reservoir)',
+    points:[
+      [45.0409887,-93.2427943],
+      [45.0415595,-93.2423862],
+      [45.0420933,-93.240788],
+      [45.0427519,-93.2404477],
+      [45.0434723,-93.2397929],
+      [45.0434909,-93.2380412]
+    ]},
+
+  {id:'40th-central-reservoir', label:'40th Ave NE (Central\u2013Reservoir) \u2014 north side only', inside:'n',
+    points:[[45.0409619,-93.2474012],[45.0409978,-93.2404281]]},
+  {id:'40th-reservoir-tyler', label:'40th Ave NE (Reservoir\u2013Tyler) \u2014 north side only', inside:'n',
+    points:[[45.0409978,-93.2404281],[45.0410091,-93.2383537]]},
+  {id:'40th-tyler-polk', label:'40th Ave NE (Tyler\u2013Polk) \u2014 north side only', inside:'n',
+    points:[[45.0410091,-93.2383537],[45.0410231,-93.2365512]]},
+  {id:'40th-polk-hayes', label:'40th Ave NE (Polk\u2013Hayes) \u2014 north side only', inside:'n',
+    points:[[45.0410231,-93.2365512],[45.0410286,-93.234622]]},
+  {id:'40th-hayes-arthur', label:'40th Ave NE (Hayes\u2013Arthur) \u2014 north side only', inside:'n',
+    points:[[45.0410286,-93.234622],[45.0410421,-93.2320742]]},
+  {id:'40th-arthur-cleveland', label:'40th Ave NE (Arthur\u2013Cleveland) \u2014 north side only', inside:'n',
+    points:[[45.0410421,-93.2320742],[45.0410491,-93.2309912]]},
+
+  {id:'41st-central-reservoir', label:'41st Ave NE (Central\u2013Reservoir)',
+    points:[[45.042892,-93.247478],[45.0428037,-93.2386356]]},
+  {id:'41st-reservoir-tyler', label:'41st Ave NE (Reservoir\u2013Tyler)',
+    points:[[45.0428037,-93.2386356],[45.0428033,-93.2367594]]},
+  {id:'41st-tyler-polk', label:'41st Ave NE (Tyler\u2013Polk)',
+    points:[[45.0428033,-93.2367594],[45.042802,-93.234955]]},
+  {id:'41st-polk-hayes', label:'41st Ave NE (Polk\u2013Hayes)',
+    points:[[45.042802,-93.234955],[45.0428051,-93.2346333]]},
+  {id:'41st-hayes-arthur', label:'41st Ave NE (Hayes\u2013Arthur)',
+    points:[[45.0428051,-93.2346333],[45.0428081,-93.2320883]]},
+  {id:'41st-arthur-cleveland', label:'41st Ave NE (Arthur\u2013Cleveland)',
+    points:[[45.0428081,-93.2320883],[45.0428113,-93.2310144]]},
+
+  {id:'42nd-central-reservoir', label:'42nd Ave NE (Central\u2013Reservoir) \u2014 south side only', inside:'s',
+    points:[[45.0445865,-93.2474436],[45.0446272,-93.2370386]]},
+  {id:'42nd-reservoir-tyler', label:'42nd Ave NE (Reservoir\u2013Tyler) \u2014 south side only', inside:'s',
+    points:[[45.0446272,-93.2370386],[45.0445939,-93.2351682]]},
+  {id:'42nd-tyler-polk', label:'42nd Ave NE (Tyler\u2013Polk) \u2014 south side only', inside:'s',
+    points:[[45.0445939,-93.2351682],[45.0445946,-93.2333748]]},
+  {id:'42nd-polk-arthur', label:'42nd Ave NE (Polk\u2013Arthur) \u2014 south side only', inside:'s',
+    points:[[45.0445946,-93.2333748],[45.044587,-93.2320982]]},
+  {id:'42nd-arthur-cleveland', label:'42nd Ave NE (Arthur\u2013Cleveland) \u2014 south side only', inside:'s',
+    points:[[45.044587,-93.2320982],[45.044576,-93.2311073]]}
+];
+
+var INSIDE_OFFSET = 0.00009;
+function offsetForInside(dir) {
+  if (dir === 'e') return [0, INSIDE_OFFSET];
+  if (dir === 'w') return [0, -INSIDE_OFFSET];
+  if (dir === 'n') return [INSIDE_OFFSET, 0];
+  if (dir === 's') return [-INSIDE_OFFSET, 0];
+  return [0, 0];
+}
+STREETS.forEach(function(s) {
+  if (s.inside) {
+    var off = offsetForInside(s.inside);
+    s.points = s.points.map(function(pt) { return [pt[0] + off[0], pt[1] + off[1]]; });
+  }
+});
+
+var STREET_COLORS = {0:'#2e7d32', 1:'#dc2626', 2:'#111827'};
+var STREET_LABELS = {0:'Not visited', 1:'Visited', 2:'Skipped'};
+var VISIT_COLORS = {0:'#6b7280', 1:'#2e7d32', 2:'#e07b1f'};
+var VISIT_LABELS = {0:'Not yet visited', 1:'Visited', 2:'Skipped'};
+var SIGN_LABELS = ['No info', 'Has sign', 'Needs one', 'Needs more'];
+
+// ---------- State ----------
+var STORE_KEY = 'canvass-state-v1';
+var CACHE_KEY = 'canvass-addr-cache-v1';
+var appState = loadState();
+var hideApartments = appState._hideApartments !== false;
+var selectedHouseKey = null;
+
+function loadState() {
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { streets: {}, houses: {}, _hideApartments: true };
+}
+function saveState() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(appState)); } catch (e) {}
+}
+
+// ---------- Map setup ----------
+var map = L.map('map', { zoomControl: true }).setView([45.04275, -93.2392], 16);
+
+var osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 20, attribution: '&copy; OpenStreetMap contributors'
+});
+var satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom: 20, attribution: 'Esri World Imagery'
+});
+osmLayer.addTo(map);
+var usingSat = false;
+function toggleBasemap() {
+  if (usingSat) { map.removeLayer(satLayer); osmLayer.addTo(map); }
+  else { map.removeLayer(osmLayer); satLayer.addTo(map); }
+  usingSat = !usingSat;
+}
+
+map.fitBounds(BOUNDS, { padding: [30, 30] });
+
+var addModeOn = false;
+function toggleAddMode() {
+  addModeOn = !addModeOn;
+  document.getElementById('addModeBtn').textContent = addModeOn ? 'Tap the map to place a pin\u2026' : '+ Add house pin';
+  document.getElementById('map').style.cursor = addModeOn ? 'crosshair' : '';
+}
+map.on('click', function(e) {
+  if (!addModeOn) return;
+  var key = 'm:' + Date.now() + Math.floor(Math.random() * 1000);
+  appState.houses[key] = {
+    lat: e.latlng.lat, lng: e.latlng.lng, address: 'New pin (tap to name it)',
+    visited: 0, sign: 0, noSolicit: false, support: null, notes: '',
+    apt: false, source: 'manual'
+  };
+  saveState();
+  renderHouses();
+  addModeOn = false;
+  document.getElementById('addModeBtn').textContent = '+ Add house pin';
+  document.getElementById('map').style.cursor = '';
+  openPanel(key);
+});
+
+// ---------- Street segments ----------
+var streetLines = {};
+var streetLabelById = {};
+STREETS.forEach(function(s) {
+  streetLabelById[s.id] = s.label;
+  if (!appState.streets[s.id]) appState.streets[s.id] = { status: 0 };
+  var line = L.polyline(s.points, {
+    color: STREET_COLORS[appState.streets[s.id].status],
+    weight: 7, opacity: 0.85, lineCap: 'round', lineJoin: 'round'
+  }).addTo(map);
+  line.bindTooltip(s.label, { sticky: true });
+  line.on('click', function() { cycleStreet(s.id); });
+  streetLines[s.id] = line;
+
+  var mid = s.points[Math.floor((s.points.length - 1) / 2)];
+  L.marker(mid, {
+    icon: L.divIcon({ className: '', html: '<div class="street-label-tag">' + s.label.split(' (')[0] + '</div>', iconSize: [0,0] }),
+    interactive: false
+  }).addTo(map);
+});
+
+function cycleStreet(id) {
+  var st = appState.streets[id];
+  st.status = (st.status + 1) % 3;
+  streetLines[id].setStyle({ color: STREET_COLORS[st.status] });
+  saveState();
+  updateStats();
+  showToast(streetLabelById[id] + ': ' + STREET_LABELS[st.status]);
+}
+
+var toastEl = null;
+var toastTimer = null;
+function showToast(msg) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.style.cssText = 'position:absolute;top:54px;left:50%;transform:translateX(-50%);' +
+      'background:#111827;color:white;padding:8px 14px;border-radius:20px;font-size:12.5px;' +
+      'z-index:1400;box-shadow:0 2px 8px rgba(0,0,0,0.3);pointer-events:none;white-space:nowrap;' +
+      'transition:opacity 0.25s;opacity:0;';
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.style.opacity = '1';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function() { toastEl.style.opacity = '0'; }, 1000);
+}
+
+// ---------- House markers ----------
+var houseMarkers = {};
+
+function markerColorFor(house) { return VISIT_COLORS[house.visited]; }
+
+function renderHouses() {
+  Object.keys(houseMarkers).forEach(function(k) { map.removeLayer(houseMarkers[k]); });
+  houseMarkers = {};
+  Object.keys(appState.houses).forEach(function(key) {
+    var h = appState.houses[key];
+    if (h.apt && hideApartments) return;
+    var m = L.circleMarker([h.lat, h.lng], {
+      radius: 7, color: '#1f2937', weight: 1.5,
+      fillColor: markerColorFor(h), fillOpacity: 0.95
+    }).addTo(map);
+    m.on('click', function() { openPanel(key); });
+    houseMarkers[key] = m;
+  });
+  updateStats();
+}
+
+function toggleApartments() {
+  hideApartments = !hideApartments;
+  appState._hideApartments = hideApartments;
+  saveState();
+  document.getElementById('aptToggleBtn').textContent = hideApartments ? 'Show apartments' : 'Hide apartments';
+  renderHouses();
+}
+document.getElementById('aptToggleBtn').textContent = hideApartments ? 'Show apartments' : 'Hide apartments';
+
+// ---------- Panel ----------
+function openPanel(key) {
+  selectedHouseKey = key;
+  var h = appState.houses[key];
+  var panel = document.getElementById('panel');
+  var aptBlock = h.apt ? (
+    '<div class="aptbox"><span>🏢 Flagged as apartment/multi-unit from county data.</span>' +
+    '<label style="margin-left:auto;display:flex;align-items:center;gap:4px;white-space:nowrap;">' +
+    '<input type="checkbox" id="aptOverride" ' + (h.apt ? '' : 'checked') + '> treat as house</label></div>'
+  ) : '';
+
+  var sourceLabel = h.source === 'manual' ? 'Manually added pin'
+    : h.source === 'state' ? 'MN statewide address service'
+    : h.source === 'county' ? 'Anoka County address point'
+    : 'Address point';
+
+  var titleHtml = (h.source === 'manual')
+    ? '<input type="text" id="addrBox" value="' + h.address.replace(/"/g, '&quot;') + '" style="width:100%;font-size:15px;font-weight:500;border:1.5px solid #d1d5db;border-radius:8px;padding:8px;margin-bottom:2px;">'
+    : '<h3>' + h.address + '</h3>';
+
+  panel.innerHTML =
+    titleHtml +
+    '<div class="sub">' + sourceLabel + '</div>' +
+    aptBlock +
+    '<div class="row"><div class="row-label">Visited</div><div class="btnrow" id="visitedRow"></div></div>' +
+    '<div class="row"><div class="row-label">Yard sign</div><div class="btnrow" id="signRow"></div></div>' +
+    '<div class="row"><div class="row-label">Support level</div><div class="btnrow" id="supportRow"></div></div>' +
+    '<div class="row"><div class="opt" id="noSolicitBtn" style="width:100%;text-align:left;">' +
+      (h.noSolicit ? '✓ ' : '') + 'No soliciting sign posted</div></div>' +
+    '<div class="row"><div class="row-label">Notes</div><textarea id="notesBox" placeholder="Anything worth remembering about this house...">' + (h.notes || '') + '</textarea></div>' +
+    '<button class="closebtn" onclick="closePanel()">Done</button>';
+
+  var visitedRow = document.getElementById('visitedRow');
+  [0,1,2].forEach(function(v) {
+    var b = document.createElement('div');
+    b.className = 'opt' + (h.visited === v ? ' active' : '');
+    b.textContent = VISIT_LABELS[v];
+    b.onclick = function() {
+      h.visited = v; saveState();
+      if (houseMarkers[key]) houseMarkers[key].setStyle({ fillColor: markerColorFor(h) });
+      updateStats(); openPanel(key);
+    };
+    visitedRow.appendChild(b);
+  });
+
+  var signRow = document.getElementById('signRow');
+  SIGN_LABELS.forEach(function(label, i) {
+    var b = document.createElement('div');
+    b.className = 'opt' + (h.sign === i ? ' active' : '');
+    b.textContent = label;
+    b.onclick = function() { h.sign = i; saveState(); openPanel(key); };
+    signRow.appendChild(b);
+  });
+
+  var supportRow = document.getElementById('supportRow');
+  [1,2,3,4,5].forEach(function(n) {
+    var b = document.createElement('div');
+    b.className = 'support-chip' + (h.support === n ? ' active' : '');
+    b.textContent = n;
+    b.onclick = function() { h.support = (h.support === n) ? null : n; saveState(); openPanel(key); };
+    supportRow.appendChild(b);
+  });
+
+  document.getElementById('noSolicitBtn').onclick = function() {
+    h.noSolicit = !h.noSolicit; saveState(); openPanel(key);
+  };
+
+  var notesBox = document.getElementById('notesBox');
+  var notesTimer = null;
+  notesBox.oninput = function() {
+    clearTimeout(notesTimer);
+    var val = notesBox.value;
+    notesTimer = setTimeout(function() { h.notes = val; saveState(); }, 400);
+  };
+
+  var aptOverride = document.getElementById('aptOverride');
+  if (aptOverride) {
+    aptOverride.onchange = function() {
+      h.apt = !aptOverride.checked;
+      saveState(); renderHouses(); closePanel();
+    };
+  }
+
+  var addrBox = document.getElementById('addrBox');
+  if (addrBox) {
+    addrBox.oninput = function() {
+      h.address = addrBox.value;
+      saveState();
+    };
+  }
+
+  panel.classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+}
+
+function closePanel() {
+  document.getElementById('panel').classList.remove('open');
+  document.getElementById('overlay').classList.remove('open');
+  selectedHouseKey = null;
+}
+
+// ---------- County data fetch ----------
+function showStatus(msg) {
+  var bar = document.getElementById('statusbar');
+  if (!msg) { bar.style.display = 'none'; return; }
+  bar.textContent = msg;
+  bar.style.display = 'block';
+}
+
+function ingestFeatures(features, sourceLabel) {
+  features.forEach(function(f) {
+    var p = f.attributes || {};
+    var geom = f.geometry || {};
+    var lng = geom.x, lat = geom.y;
+    if (typeof lng !== 'number' || typeof lat !== 'number') return;
+
+    var key, address, looksApt;
+
+    if ('st_name' in p || 'anumber' in p) {
+      // MN statewide NG911-standard schema (loc_addresses_open)
+      key = 'c:' + (p.add_id || p.add_id_loc || (lat + ',' + lng));
+      var num = [p.anumberpre, p.anumber, p.anumbersuf].filter(function(v){return v !== null && v !== undefined && v !== '';}).join('');
+      var streetParts = [p.st_pre_dir, p.st_pre_typ, p.st_name, p.st_pos_typ, p.st_pos_dir].filter(Boolean).join(' ');
+      address = [num, streetParts].filter(Boolean).join(' ') || 'Unknown address';
+      var subStr = ((p.sub_type1 || '') + ' ' + (p.sub_id1 || '') + ' ' + (p.sub_type2 || '') + ' ' + (p.landmark || '')).toUpperCase();
+      looksApt = !!(p.sub_type1 && String(p.sub_type1).trim()) ||
+                 /APT|CONDO|TOWNHOME|TWNHM|MOBILE|\bMH\b|UNIT/.test(subStr) ||
+                 (p.residence && String(p.residence).toUpperCase() === 'N');
+    } else {
+      // Anoka County schema (OpenData_Property), kept as a fallback parser
+      key = 'c:' + (p.PIN || p.OBJECTID_1 || p.OBJECTID || (lat + ',' + lng));
+      var addrParts = [p.LOC_NUMB, p.LOC_PREFIX, p.LOC_NAME, p.LOC_TYPE, p.LOC_SUFFIX].filter(Boolean).join(' ');
+      address = (p.LOC_ADDR && p.LOC_ADDR.trim()) || addrParts || 'Unknown address';
+      var typeStr = ((p.TYPE || '') + ' ' + (p.LOC_TYPE || '') + ' ' + (p.LOC_UNIT || '')).toUpperCase();
+      looksApt = /APT|CONDO|TOWNHOME|TWNHM|MOBILE|\bMH\b|UNIT/.test(typeStr) || !!(p.LOC_UNIT && p.LOC_UNIT.trim());
+    }
+
+    if (!appState.houses[key]) {
+      appState.houses[key] = {
+        lat: lat, lng: lng, address: address,
+        visited: 0, sign: 0, noSolicit: false, support: null, notes: '',
+        apt: looksApt, source: sourceLabel || 'county'
+      };
+    } else {
+      var existing = appState.houses[key];
+      existing.lat = lat; existing.lng = lng; existing.address = address;
+      if (existing.apt === undefined) existing.apt = looksApt;
+    }
+  });
+  saveState();
+  renderHouses();
+}
+
+function jsonpQuery(url, onSuccess, onFail, timeoutMs) {
+  var cbName = '__addrCb' + Math.floor(Math.random() * 1e9);
+  var script = document.createElement('script');
+  var done = false;
+
+  function cleanup() {
+    clearTimeout(timeoutId);
+    delete window[cbName];
+    if (script.parentNode) script.parentNode.removeChild(script);
+  }
+  var timeoutId = setTimeout(function() {
+    if (!done) { done = true; cleanup(); onFail('timed out'); }
+  }, timeoutMs || 12000);
+
+  window[cbName] = function(data) {
+    if (done) return;
+    done = true;
+    cleanup();
+    if (!data || data.error) {
+      onFail(data && data.error ? (data.error.message || JSON.stringify(data.error)) : 'server returned an error');
+    } else if (!data.features || !data.features.length) {
+      onFail('no features returned');
+    } else {
+      onSuccess(data);
+    }
+  };
+  script.onerror = function() {
+    if (done) return;
+    done = true;
+    cleanup();
+    onFail('network blocked');
+  };
+  script.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'callback=' + cbName;
+  document.body.appendChild(script);
+}
+
+function fetchQuery(url, onSuccess, onFail) {
+  fetch(url).then(function(res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }).then(function(data) {
+    if (!data || data.error) throw new Error(data && data.error ? (data.error.message || 'server error') : 'server error');
+    if (!data.features || !data.features.length) throw new Error('no features returned');
+    onSuccess(data);
+  }).catch(function(err) {
+    onFail(err.message);
+  });
+}
+
+function loadCountyAddresses(force) {
+  if (!force) {
+    try {
+      var cached = localStorage.getItem(CACHE_KEY);
+      if (cached) {
+        var cachedObj = JSON.parse(cached);
+        ingestFeatures(cachedObj.features || [], cachedObj._source || 'county');
+        showStatus(null);
+        return;
+      }
+    } catch (e) {}
+  }
+
+  var stateUrl = STATE_ADDR_BASE + '?' + QS + '&f=json';
+  var countyUrl = COUNTY_ADDR_BASE + '?' + QS + '&f=json';
+
+  function succeed(data, label) {
+    data._source = label;
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    ingestFeatures(data.features, label);
+    showStatus(null);
+  }
+
+  function tryCountyJsonp(reasonSoFar) {
+    showStatus('State address service unavailable (' + reasonSoFar + '). Trying Anoka County service...');
+    jsonpQuery(countyUrl, function(data) {
+      succeed(data, 'county');
+    }, function(err2) {
+      showStatus('Neither the state nor county GIS service could be reached from this page. ' +
+        'If you\u2019re opening this file directly (file:// in Safari, AirDropped, etc.) rather than ' +
+        'through a real https:// address, iOS blocks this kind of cross-site request entirely \u2014 ' +
+        'try hosting it on GitHub Pages first. In the meantime, use "+ Add house pin" to place houses by hand.');
+    });
+  }
+
+  showStatus('Loading address points from the MN statewide address service...');
+  fetchQuery(stateUrl, function(data) {
+    succeed(data, 'state');
+  }, function(err) {
+    // fetch() failed, likely CORS -- retry the same service via JSONP before giving up on it
+    jsonpQuery(stateUrl, function(data) {
+      succeed(data, 'state');
+    }, function(err2) {
+      tryCountyJsonp(err2);
+    });
+  });
+}
+
+// ---------- Stats ----------
+function updateStats() {
+  var houseVals = Object.values(appState.houses).filter(function(h) { return !(h.apt && hideApartments); });
+  var visited = houseVals.filter(function(h) { return h.visited === 1; }).length;
+  var skipped = houseVals.filter(function(h) { return h.visited === 2; }).length;
+  var total = houseVals.length;
+  var streetDone = Object.values(appState.streets).filter(function(s) { return s.status === 1; }).length;
+  document.getElementById('stats').textContent =
+    'Houses: ' + visited + ' visited, ' + skipped + ' skipped, ' + total + ' total \u2022 Streets done: ' + streetDone + '/' + STREETS.length;
+}
+
+// ---------- Export / Import ----------
+function exportData() {
+  var blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'canvass-data-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+function importData(evt) {
+  var file = evt.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function() {
+    try {
+      var imported = JSON.parse(reader.result);
+      appState = imported;
+      hideApartments = appState._hideApartments !== false;
+      saveState();
+      Object.keys(streetLines).forEach(function(id) {
+        var st = appState.streets[id] || { status: 0 };
+        appState.streets[id] = st;
+        streetLines[id].setStyle({ color: STREET_COLORS[st.status] });
+      });
+      renderHouses();
+      alert('Import complete.');
+    } catch (e) {
+      alert('Could not read that file: ' + e.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ---------- Init ----------
+// ---------- Real street geometry from OpenStreetMap ----------
+// The hand-placed intersection points above are reliable for defining exactly where each
+// block starts and stops, but the straight line between them is only an approximation --
+// it can cut across curves, or across things a real road routes around (a pond, etc).
+// Here we pull the actual road geometry from OpenStreetMap's live Overpass API and, for any
+// segment where we can confidently match it to the right stretch of the right street, swap
+// in the real shape. If this fails or a match looks wrong, the straight-line version stays.
+var STREET_CORE_BY_PREFIX = {
+  central: 'central', reservoir: 'reservoir', polk: 'polk', arthur: 'arthur',
+  cleveland: 'cleveland', tyler: 'tyler', hayes: 'hayes', circleterrace: 'circle terrace',
+  '40th': '40th', '41st': '41st', '42nd': '42nd'
+};
+var OSM_NAME_STOPWORDS = ['ave','avenue','st','street','blvd','boulevard','ne','nw','se','sw',
+  'n','s','e','w','dr','drive','ln','lane','rd','road','ct','court','ter','way','pl','place',
+  'north','south','east','west','northeast','northwest','southeast','southwest'];
+
+function segmentCore(s) {
+  var prefix = s.id.split('-')[0];
+  return STREET_CORE_BY_PREFIX[prefix] || prefix;
+}
+function normalizeOsmName(name) {
+  return (name || '').toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter(function(t) { return t && OSM_NAME_STOPWORDS.indexOf(t) === -1; })
+    .join(' ');
+}
+function ptDist(a, b) { var dy = a[0]-b[0], dx = a[1]-b[1]; return Math.sqrt(dy*dy + dx*dx); }
+
+function loadOsmStreetGeometry() {
+  var query = '[out:json][timeout:25];way[highway](45.0403,-93.2482,45.0452,-93.2303);out geom;';
+  fetch('https://overpass-api.de/api/interpreter', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: 'data=' + encodeURIComponent(query)
+  }).then(function(res) {
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }).then(function(data) {
+    applyOsmGeometry(data.elements || []);
+  }).catch(function(err) {
+    console.log('OSM street geometry unavailable, keeping straight-line approximations: ' + err.message);
+  });
+}
+
+function applyOsmGeometry(elements) {
+  var groups = {};
+  elements.forEach(function(el) {
+    if (el.type !== 'way' || !el.geometry || !el.tags || !el.tags.name) return;
+    var core = normalizeOsmName(el.tags.name);
+    if (!core) return;
+    if (!groups[core]) groups[core] = [];
+    el.geometry.forEach(function(pt) { groups[core].push([pt.lat, pt.lon]); });
+  });
+
+  STREETS.forEach(function(s) {
+    var pts = groups[segmentCore(s)];
+    if (!pts || pts.length < 2) return;
+
+    var startAnchor = s.points[0], endAnchor = s.points[s.points.length - 1];
+    var pad = 0.0009;
+    var minLat = Math.min(startAnchor[0], endAnchor[0]) - pad, maxLat = Math.max(startAnchor[0], endAnchor[0]) + pad;
+    var minLng = Math.min(startAnchor[1], endAnchor[1]) - pad, maxLng = Math.max(startAnchor[1], endAnchor[1]) + pad;
+    var filtered = pts.filter(function(p) { return p[0] >= minLat && p[0] <= maxLat && p[1] >= minLng && p[1] <= maxLng; });
+    if (filtered.length < 2) return;
+
+    var dLat = endAnchor[0] - startAnchor[0], dLng = endAnchor[1] - startAnchor[1];
+    filtered.sort(function(a, b) {
+      var pa = (a[0]-startAnchor[0])*dLat + (a[1]-startAnchor[1])*dLng;
+      var pb = (b[0]-startAnchor[0])*dLat + (b[1]-startAnchor[1])*dLng;
+      return pa - pb;
+    });
+
+    // Sanity check: the real path's two ends should land near our known intersection points
+    // (in either order). If not, this is probably the wrong stretch of a same-named street
+    // elsewhere in the box, so skip it and keep the straight-line fallback.
+    var tolerance = 0.0006;
+    var first = filtered[0], last = filtered[filtered.length - 1];
+    var endsMatch = (ptDist(first, startAnchor) < tolerance || ptDist(first, endAnchor) < tolerance) &&
+                     (ptDist(last, startAnchor) < tolerance || ptDist(last, endAnchor) < tolerance);
+    if (!endsMatch) return;
+
+    if (s.inside) {
+      var off = offsetForInside(s.inside);
+      filtered = filtered.map(function(pt) { return [pt[0] + off[0], pt[1] + off[1]]; });
+    }
+    s.points = filtered;
+    if (streetLines[s.id]) streetLines[s.id].setLatLngs(filtered);
+  });
+}
+
+renderHouses();
+loadCountyAddresses(false);
+loadOsmStreetGeometry();
+</script>
+</body>
+</html>
