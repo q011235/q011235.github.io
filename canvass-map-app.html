@@ -275,22 +275,18 @@ map.on('click', function(e) {
 // ---------- Street segments ----------
 var streetLines = {};
 var streetLabelById = {};
+var streetById = {};
 STREETS.forEach(function(s) {
   streetLabelById[s.id] = s.label;
+  streetById[s.id] = s;
   if (!appState.streets[s.id]) appState.streets[s.id] = { status: 0 };
   var line = L.polyline(s.points, {
     color: STREET_COLORS[appState.streets[s.id].status],
-    weight: 7, opacity: 0.85, lineCap: 'round', lineJoin: 'round'
+    weight: 7, opacity: 0.55, lineCap: 'round', lineJoin: 'round'
   }).addTo(map);
   line.bindTooltip(s.label, { sticky: true });
   line.on('click', function() { cycleStreet(s.id); });
   streetLines[s.id] = line;
-
-  var mid = s.points[Math.floor((s.points.length - 1) / 2)];
-  L.marker(mid, {
-    icon: L.divIcon({ className: '', html: '<div class="street-label-tag">' + s.label.split(' (')[0] + '</div>', iconSize: [0,0] }),
-    interactive: false
-  }).addTo(map);
 });
 
 function cycleStreet(id) {
@@ -298,8 +294,31 @@ function cycleStreet(id) {
   st.status = (st.status + 1) % 3;
   streetLines[id].setStyle({ color: STREET_COLORS[st.status] });
   saveState();
+  var affected = applyStreetStatusToHouses(id, st.status);
   updateStats();
-  showToast(streetLabelById[id] + ': ' + STREET_LABELS[st.status]);
+  showToast(streetLabelById[id] + ': ' + STREET_LABELS[st.status] + (affected ? ' (' + affected + ' houses)' : ''));
+}
+
+function applyStreetStatusToHouses(id, status) {
+  var s = streetById[id];
+  if (!s) return 0;
+  var core = segmentCore(s);
+  var startAnchor = s.points[0], endAnchor = s.points[s.points.length - 1];
+  var pad = 0.0009;
+  var minLat = Math.min(startAnchor[0], endAnchor[0]) - pad, maxLat = Math.max(startAnchor[0], endAnchor[0]) + pad;
+  var minLng = Math.min(startAnchor[1], endAnchor[1]) - pad, maxLng = Math.max(startAnchor[1], endAnchor[1]) + pad;
+
+  var count = 0;
+  Object.keys(appState.houses).forEach(function(key) {
+    var h = appState.houses[key];
+    if (h.apt || h.manualVisited) return;
+    if (h.streetCore !== core) return;
+    if (h.lat < minLat || h.lat > maxLat || h.lng < minLng || h.lng > maxLng) return;
+    h.visited = status;
+    count++;
+  });
+  if (count) { saveState(); renderHouses(); }
+  return count;
 }
 
 var toastEl = null;
@@ -324,6 +343,8 @@ var houseMarkers = {};
 
 function markerColorFor(house) { return VISIT_COLORS[house.visited]; }
 
+function markerOpacityFor(house) { return house.manualVisited ? 0.6 : 0.2; }
+
 function renderHouses() {
   Object.keys(houseMarkers).forEach(function(k) { map.removeLayer(houseMarkers[k]); });
   houseMarkers = {};
@@ -331,8 +352,8 @@ function renderHouses() {
     var h = appState.houses[key];
     if (h.apt && hideApartments) return;
     var m = L.circleMarker([h.lat, h.lng], {
-      radius: 7, color: '#1f2937', weight: 1.5,
-      fillColor: markerColorFor(h), fillOpacity: 0.95
+      radius: 7, stroke: false,
+      fillColor: markerColorFor(h), fillOpacity: markerOpacityFor(h)
     }).addTo(map);
     m.on('click', function() { openPanel(key); });
     houseMarkers[key] = m;
@@ -369,10 +390,18 @@ function openPanel(key) {
     ? '<input type="text" id="addrBox" value="' + h.address.replace(/"/g, '&quot;') + '" style="width:100%;font-size:15px;font-weight:500;border:1.5px solid #d1d5db;border-radius:8px;padding:8px;margin-bottom:2px;">'
     : '<h3>' + h.address + '</h3>';
 
+  var lockBlock = h.manualVisited ? (
+    '<div class="aptbox" style="background:#eef2ff;border-color:#c7d2fe;color:#3730a3;">' +
+    '<span>\ud83d\udd12 Set by hand \u2014 won\u2019t change if you toggle the street.</span>' +
+    '<label style="margin-left:auto;display:flex;align-items:center;gap:4px;white-space:nowrap;">' +
+    '<input type="checkbox" id="unlockVisited"> release</label></div>'
+  ) : '';
+
   panel.innerHTML =
     titleHtml +
     '<div class="sub">' + sourceLabel + '</div>' +
     aptBlock +
+    lockBlock +
     '<div class="row"><div class="row-label">Visited</div><div class="btnrow" id="visitedRow"></div></div>' +
     '<div class="row"><div class="row-label">Yard sign</div><div class="btnrow" id="signRow"></div></div>' +
     '<div class="row"><div class="row-label">Support level</div><div class="btnrow" id="supportRow"></div></div>' +
@@ -387,8 +416,8 @@ function openPanel(key) {
     b.className = 'opt' + (h.visited === v ? ' active' : '');
     b.textContent = VISIT_LABELS[v];
     b.onclick = function() {
-      h.visited = v; saveState();
-      if (houseMarkers[key]) houseMarkers[key].setStyle({ fillColor: markerColorFor(h) });
+      h.visited = v; h.manualVisited = true; saveState();
+      if (houseMarkers[key]) houseMarkers[key].setStyle({ fillColor: markerColorFor(h), fillOpacity: markerOpacityFor(h) });
       updateStats(); openPanel(key);
     };
     visitedRow.appendChild(b);
@@ -440,6 +469,18 @@ function openPanel(key) {
     };
   }
 
+  var unlockVisited = document.getElementById('unlockVisited');
+  if (unlockVisited) {
+    unlockVisited.onchange = function() {
+      if (unlockVisited.checked) {
+        h.manualVisited = false;
+        saveState();
+        if (houseMarkers[key]) houseMarkers[key].setStyle({ fillOpacity: markerOpacityFor(h) });
+        openPanel(key);
+      }
+    };
+  }
+
   panel.classList.add('open');
   document.getElementById('overlay').classList.add('open');
 }
@@ -465,7 +506,7 @@ function ingestFeatures(features, sourceLabel) {
     var lng = geom.x, lat = geom.y;
     if (typeof lng !== 'number' || typeof lat !== 'number') return;
 
-    var key, address, looksApt;
+    var key, address, looksApt, streetCore;
 
     if ('st_name' in p || 'anumber' in p) {
       // MN statewide NG911-standard schema (loc_addresses_open)
@@ -473,6 +514,7 @@ function ingestFeatures(features, sourceLabel) {
       var num = [p.anumberpre, p.anumber, p.anumbersuf].filter(function(v){return v !== null && v !== undefined && v !== '';}).join('');
       var streetParts = [p.st_pre_dir, p.st_pre_typ, p.st_name, p.st_pos_typ, p.st_pos_dir].filter(Boolean).join(' ');
       address = [num, streetParts].filter(Boolean).join(' ') || 'Unknown address';
+      streetCore = normalizeOsmName(streetParts);
       var subStr = ((p.sub_type1 || '') + ' ' + (p.sub_id1 || '') + ' ' + (p.sub_type2 || '') + ' ' + (p.landmark || '')).toUpperCase();
       looksApt = !!(p.sub_type1 && String(p.sub_type1).trim()) ||
                  /APT|CONDO|TOWNHOME|TWNHM|MOBILE|\bMH\b|UNIT/.test(subStr) ||
@@ -480,22 +522,26 @@ function ingestFeatures(features, sourceLabel) {
     } else {
       // Anoka County schema (OpenData_Property), kept as a fallback parser
       key = 'c:' + (p.PIN || p.OBJECTID_1 || p.OBJECTID || (lat + ',' + lng));
-      var addrParts = [p.LOC_NUMB, p.LOC_PREFIX, p.LOC_NAME, p.LOC_TYPE, p.LOC_SUFFIX].filter(Boolean).join(' ');
+      var streetOnly = [p.LOC_PREFIX, p.LOC_NAME, p.LOC_TYPE, p.LOC_SUFFIX].filter(Boolean).join(' ');
+      var addrParts = [p.LOC_NUMB, streetOnly].filter(Boolean).join(' ');
       address = (p.LOC_ADDR && p.LOC_ADDR.trim()) || addrParts || 'Unknown address';
+      streetCore = normalizeOsmName(streetOnly);
       var typeStr = ((p.TYPE || '') + ' ' + (p.LOC_TYPE || '') + ' ' + (p.LOC_UNIT || '')).toUpperCase();
       looksApt = /APT|CONDO|TOWNHOME|TWNHM|MOBILE|\bMH\b|UNIT/.test(typeStr) || !!(p.LOC_UNIT && p.LOC_UNIT.trim());
     }
 
     if (!appState.houses[key]) {
       appState.houses[key] = {
-        lat: lat, lng: lng, address: address,
+        lat: lat, lng: lng, address: address, streetCore: streetCore,
         visited: 0, sign: 0, noSolicit: false, support: null, notes: '',
-        apt: looksApt, source: sourceLabel || 'county'
+        apt: looksApt, source: sourceLabel || 'county', manualVisited: false
       };
     } else {
       var existing = appState.houses[key];
       existing.lat = lat; existing.lng = lng; existing.address = address;
       if (existing.apt === undefined) existing.apt = looksApt;
+      if (existing.streetCore === undefined) existing.streetCore = streetCore;
+      if (existing.manualVisited === undefined) existing.manualVisited = false;
     }
   });
   saveState();
