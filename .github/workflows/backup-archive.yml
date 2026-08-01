@@ -1,0 +1,23 @@
+name: Sync main to archive
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Update archive branch with latest main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout archive
+          git merge origin/main -X ours --no-edit -m "Auto-backup: sync main into archive"
+          git push origin archive
