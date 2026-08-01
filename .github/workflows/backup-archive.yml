@@ -16,11 +16,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Update archive branch with latest main
+      - name: Update archive branch with latest main (add/update only, never delete)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin main
-          git checkout -b archive origin/archive
-          git merge origin/main -X ours --no-edit -m "Auto-backup: sync main into archive"
+          git checkout archive
+          git checkout origin/main -- .
+          git add -A
+          git commit -m "Auto-backup: sync main into archive" --allow-empty
           git push origin archive
