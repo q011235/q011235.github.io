@@ -88,6 +88,7 @@
   <button onclick="exportData()">Export</button>
   <button onclick="document.getElementById('importFile').click()">Import</button>
   <input type="file" id="importFile" accept="application/json" onchange="importData(event)">
+  <button onclick="resetAllData()" style="background:#7f1d1d;">⚠ Reset all</button>
   <span id="stats">loading…</span>
 </div>
 
@@ -705,6 +706,46 @@ function updateStats() {
 }
 
 // ---------- Export / Import ----------
+function resetAllData() {
+  var houseCount = Object.keys(appState.houses).length;
+  var streetCount = STREETS.length;
+  var warned = confirm(
+    'This will reset EVERYTHING:\n\n' +
+    '\u2022 All ' + streetCount + ' street segments back to "not visited"\n' +
+    '\u2022 All ' + houseCount + ' houses back to "not visited", with sign status, ' +
+    'support level, no-soliciting flag, and notes all cleared\n' +
+    '\u2022 Manually-added pins are kept, but their info is cleared too\n\n' +
+    'This cannot be undone. If you want a backup first, cancel and use Export.\n\n' +
+    'Continue to the final confirmation?'
+  );
+  if (!warned) return;
+
+  var typed = prompt('Type RESET (all capital letters) to permanently erase all progress on this map.');
+  if (typed !== 'RESET') {
+    alert('Reset cancelled \u2014 nothing was changed.');
+    return;
+  }
+
+  Object.keys(appState.streets).forEach(function(id) {
+    appState.streets[id].status = 0;
+    if (streetLines[id]) streetLines[id].setStyle({ color: STREET_COLORS[0] });
+  });
+  Object.keys(appState.houses).forEach(function(key) {
+    var h = appState.houses[key];
+    h.visited = 0;
+    h.sign = 0;
+    h.noSolicit = false;
+    h.support = null;
+    h.notes = '';
+    h.manualVisited = false;
+  });
+  saveState();
+  renderHouses();
+  updateStats();
+  closePanel();
+  showStatus('Map fully reset.');
+}
+
 function exportData() {
   var blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
   var url = URL.createObjectURL(blob);
